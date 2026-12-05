@@ -9,6 +9,7 @@ from pyriemann.classification import FgMDM,MDM,TSclassifier
 from sklearn import metrics
 import csv
 import time
+from datetime import datetime
 import swlda as sw
 from tqdm.auto import tqdm
 
@@ -92,7 +93,12 @@ pbar_total = tqdm(desc="Total", total=6)
 # loop for getting every condition in one run - spagetthi-deluxe
 classifier_accuracy = pd.DataFrame(columns=["Accuracy", "Classifier", "Session","Condition", "Ep2Avg"])
 classifier_roc = pd.DataFrame(columns=["Classifier", "Session","Condition", "Treshold","FPR","TPR"]) #fpr: false positive rate, tpr: true positive rate
-conditions = ["sess3","sess1","single3_A","single3_B","single1_A","single1_B"]
+timing_csv = f"classifier_times_{datetime.now():%Y%m%d_%H%M%S_%f}.csv"
+with open(timing_csv, 'x', newline='') as f:
+    writer = csv.writer(f)
+    writer.writerow(["Condition", "Session", "Classifier", "FitAttempted", "Time_s"])
+
+conditions = ["sess3","sess1","trans3_A","trans3_B","trans1_A","trans1_B", "trans3_run1_A","trans3_run1_B"]
 for condition in conditions:
     if condition == "sess3":
         sessionwise_calibration = True  # False for transfer classifiers
@@ -102,26 +108,36 @@ for condition in conditions:
         sessionwise_calibration = True  # False for transfer classifiers
         calib_runs = 1  # how many of the runs should be used for calibration? (max=3)
         sess_list = range(1,50)  # range(1,50) #list(range(1,50)) #neues Setup ab Session 21 (12. Messtag) # for PUG range(1,27)
-    elif condition == "single1_A":
+    elif condition == "trans1_A":
         sessionwise_calibration = False  # False for transfer classifiers
         trans_calib_sess = [1]  # only relevant when  sessionwise_calibration == False
         calib_runs = 3  # how many of the runs should be used for calibration? (max=3)
         sess_list = range(1,21)  # range(1,50) #list(range(1,50)) #neues Setup ab Session 21 (12. Messtag) # for PUG range(1,27)
-    elif condition == "single1_B":
+    elif condition == "trans1_B":
         sessionwise_calibration = False  # False for transfer classifiers
         trans_calib_sess = [21]  # only relevant when  sessionwise_calibration == False
         calib_runs = 3  # how many of the runs should be used for calibration? (max=3)
         sess_list = range(21,50)  # range(1,50) #list(range(1,50)) #neues Setup ab Session 21 (12. Messtag) # for PUG range(1,27)
-    elif condition == "single3_A":
+    elif condition == "trans3_A":
         sessionwise_calibration = False  # False for transfer classifiers
         trans_calib_sess = [1,2,3]  # only relevant when  sessionwise_calibration == False
         calib_runs = 3  # how many of the runs should be used for calibration? (max=3)
         sess_list = range(1,21)  # range(1,50) #list(range(1,50)) #neues Setup ab Session 21 (12. Messtag) # for PUG range(1,27)
-    elif condition == "single3_B":
+    elif condition == "trans3_B":
         sessionwise_calibration = False  # False for transfer classifiers
         trans_calib_sess = [21,22,23]  # only relevant when  sessionwise_calibration == False
         calib_runs = 3  # how many of the runs should be used for calibration? (max=3)
         sess_list = range(21,50)  # range(1,50) #list(range(1,50)) #neues Setup ab Session 21 (12. Messtag) # for PUG range(1,27)
+    elif condition == "trans3_run1_A":
+        sessionwise_calibration = False
+        trans_calib_sess = [1, 2, 3]
+        calib_runs = 1
+        sess_list = range(1, 21)
+    elif condition == "trans3_run1_B":
+        sessionwise_calibration = False
+        trans_calib_sess = [21, 22, 23]
+        calib_runs = 1
+        sess_list = range(21, 50)
 
     condition_tqdm = 0
     if "_A" in condition:
@@ -227,9 +243,9 @@ for condition in conditions:
                     classifier_accuracy = classifier_accuracy.append(temp_df, ignore_index=True)
 
                     t1 = time.time()
-                    with open('classifer_times.csv', 'a') as f:
+                    with open(timing_csv, 'a', newline='') as f:
                         writer = csv.writer(f)
-                        writer.writerow([condition,sess,swlda_name, t1 - t0])
+                        writer.writerow([condition, sess, swlda_name, should_train, t1 - t0])
 
                     if swlda.weights is not None:
                         roc_swlda = metrics.roc_curve(y_test, swlda_y_pred_prob[:, 1])
@@ -259,9 +275,9 @@ for condition in conditions:
                     classifier_accuracy =classifier_accuracy.append(temp_df,ignore_index=True)
 
                     t1 = time.time()
-                    with open('classifer_times.csv', 'a') as f:
+                    with open(timing_csv, 'a', newline='') as f:
                         writer = csv.writer(f)
-                        writer.writerow([condition,sess,lda_name, t1 - t0])
+                        writer.writerow([condition, sess, lda_name, should_train, t1 - t0])
 
                     roc_lda = metrics.roc_curve(y_test, lda_y_pred_prob[:, 1])
                     temp_roc_df = dp.roc_template(roc_lda, lda_name, sess, condition)
@@ -280,9 +296,9 @@ for condition in conditions:
                     classifier_accuracy =classifier_accuracy.append(temp_df, ignore_index=True)
 
                     t1 = time.time()
-                    with open('classifer_times.csv', 'a') as f:
+                    with open(timing_csv, 'a', newline='') as f:
                         writer = csv.writer(f)
-                        writer.writerow([condition,sess,shrinklda_name, t1 - t0])
+                        writer.writerow([condition, sess, shrinklda_name, should_train, t1 - t0])
 
                     roc_shrinklda = metrics.roc_curve(y_test, shrinklda_y_pred_prob[:, 1])
                     temp_roc_df = dp.roc_template(roc_shrinklda, shrinklda_name, sess, condition)
@@ -301,9 +317,9 @@ for condition in conditions:
                 ac_mdm = dp.evaluate_independent_epochs(mdm_y_pred_prob,epoch_info_test)
 
                 t1 = time.time()
-                with open('classifer_times.csv', 'a') as f:
+                with open(timing_csv, 'a', newline='') as f:
                     writer = csv.writer(f)
-                    writer.writerow([condition,sess,mdm_name,t1-t0])
+                    writer.writerow([condition, sess, mdm_name, should_train, t1 - t0])
                 #accuracy[5].append(ac_mdm)
                 temp_df = dp.results_template(ac_mdm, mdm_name, sess, condition)
                 classifier_accuracy =classifier_accuracy.append(temp_df, ignore_index=True)
@@ -326,9 +342,9 @@ for condition in conditions:
 
 
                 t1 = time.time()
-                with open('classifer_times.csv', 'a') as f:
+                with open(timing_csv, 'a', newline='') as f:
                     writer = csv.writer(f)
-                    writer.writerow([fgmdm_name,t1-t0])
+                    writer.writerow([condition, sess, fgmdm_name, should_train, t1 - t0])
 
                 roc_fgmdm = metrics.roc_curve(y_test, fgmdm_y_pred_prob[:, 1])
                 temp_roc_df = dp.roc_template(roc_fgmdm, fgmdm_name, sess, condition)
@@ -351,9 +367,9 @@ for condition in conditions:
                 classifier_accuracy = classifier_accuracy.append(temp_df, ignore_index=True)
 
                 t1 = time.time()
-                with open('classifer_times.csv', 'a') as f:
+                with open(timing_csv, 'a', newline='') as f:
                     writer = csv.writer(f)
-                    writer.writerow([ts_lg_name, t1 - t0])
+                    writer.writerow([condition, sess, ts_lg_name, should_train, t1 - t0])
 
                 roc_ts_lg = metrics.roc_curve(y_test, ts_lg_y_pred_prob[:, 1])
                 temp_roc_df = dp.roc_template(roc_ts_lg, ts_lg_name, sess, condition)
@@ -372,9 +388,9 @@ for condition in conditions:
                 classifier_accuracy = classifier_accuracy.append(temp_df, ignore_index=True)
 
                 t1 = time.time()
-                with open('classifer_times.csv', 'a') as f:
+                with open(timing_csv, 'a', newline='') as f:
                     writer = csv.writer(f)
-                    writer.writerow([ts_svm_lin_name, t1 - t0])
+                    writer.writerow([condition, sess, ts_svm_lin_name, should_train, t1 - t0])
 
                 roc_ts_svm_lin = metrics.roc_curve(y_test, ts_svm_lin_y_pred_prob[:, 1])
                 temp_roc_df = dp.roc_template(roc_ts_svm_lin, ts_svm_lin_name, sess, condition)
@@ -394,9 +410,9 @@ for condition in conditions:
                 classifier_accuracy = classifier_accuracy.append(temp_df, ignore_index=True)
 
                 t1 = time.time()
-                with open('classifer_times.csv', 'a') as f:
+                with open(timing_csv, 'a', newline='') as f:
                     writer = csv.writer(f)
-                    writer.writerow([ts_svm_rbf_name, t1 - t0])
+                    writer.writerow([condition, sess, ts_svm_rbf_name, should_train, t1 - t0])
 
                 roc_ts_svm_rbf = metrics.roc_curve(y_test, ts_svm_rbf_y_pred_prob[:, 1])
                 temp_roc_df = dp.roc_template(roc_ts_svm_rbf, ts_svm_rbf_name, sess, condition)
