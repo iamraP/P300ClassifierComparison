@@ -207,11 +207,11 @@ def load_epochs(data_paths, cov_estimator=None,picks = 'all', resampled_riemann 
         with open(data_path, "rb") as file:
             data_tuple = pickle.load(file)
         if calib_runs ==1:
-            raw = data_tuple[0][0]
-            break
+            raw_list.append(data_tuple[0][0])
         else:
-            raw_list += data_tuple[0]
-    raw = mne.concatenate_raws(raw_list) if calib_runs != 1 else raw
+            raw_list.extend(data_tuple[0])
+    raw = mne.concatenate_raws(raw_list) if len(raw_list) > 1 else raw_list[0]
+
     events, event_id = mne.events_from_annotations(raw)
     event_id.pop('10') 
     epochs = mne.Epochs(raw, events, event_id=event_id, tmin=0, tmax=0.8, preload=True,
